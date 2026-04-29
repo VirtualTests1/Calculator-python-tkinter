@@ -1,5 +1,6 @@
 from tkinter import *
 from tkinter import messagebox
+from decimal import Decimal, getcontext
 
 
 class Window(Tk):
@@ -10,6 +11,8 @@ class Window(Tk):
         self.bgColor = mode
         self.config(background=mode)
         self.attributes('-alpha', 0.8)
+        
+        self.minsize(width=400, height=600)
         
         for i in range(4):
             self.columnconfigure(i, weight=1)
@@ -28,7 +31,8 @@ class Window(Tk):
         return f
 
     def showError(self, title, message):
-        messagebox.showerror(title, message)
+        self.screenValue.set(message)
+        self.screen.update()
 
     def calculate(self, event):
         widget = event.widget
@@ -51,20 +55,76 @@ class Window(Tk):
             if not expression:
                 return
             
-            result = eval(expression)
+            getcontext().prec = 20
+            
+            result = self.safeEval(expression)
             self.screenValue.set(result)
         except ZeroDivisionError:
             self.showError("错误", "除数不能为零！")
-            self.screenValue.set("")
         except SyntaxError:
-            self.showError("错误", "表达式格式错误！请检查输入。")
-            self.screenValue.set("")
+            self.showError("错误", "表达式格式错误！")
         except NameError:
             self.showError("错误", "表达式包含无效字符！")
-            self.screenValue.set("")
         except Exception as e:
             self.showError("错误", f"计算出错：{str(e)}")
-            self.screenValue.set("")
+
+    def safeEval(self, expression):
+        expression = expression.replace(' ', '')
+        
+        tokens = self.tokenize(expression)
+        
+        result = None
+        currentOperator = None
+        
+        for token in tokens:
+            if token in ['+', '-', '*', '/']:
+                currentOperator = token
+            else:
+                try:
+                    num = Decimal(token)
+                    if result is None:
+                        result = num
+                    else:
+                        if currentOperator == '+':
+                            result = result + num
+                        elif currentOperator == '-':
+                            result = result - num
+                        elif currentOperator == '*':
+                            result = result * num
+                        elif currentOperator == '/':
+                            if num == 0:
+                                raise ZeroDivisionError
+                            result = result / num
+                except:
+                    raise SyntaxError
+        
+        if result is None:
+            raise SyntaxError
+        
+        if result == result.to_integral_value():
+            return int(result)
+        else:
+            return float(result.normalize())
+
+    def tokenize(self, expression):
+        tokens = []
+        currentNumber = ''
+        
+        for char in expression:
+            if char.isdigit() or char == '.':
+                currentNumber += char
+            elif char in ['+', '-', '*', '/']:
+                if currentNumber:
+                    tokens.append(currentNumber)
+                    currentNumber = ''
+                tokens.append(char)
+            else:
+                raise SyntaxError
+        
+        if currentNumber:
+            tokens.append(currentNumber)
+        
+        return tokens
 
     def keyPress(self, event):
         key = event.keysym
