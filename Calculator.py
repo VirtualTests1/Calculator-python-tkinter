@@ -14,6 +14,10 @@ class Window(Tk):
         
         self.minsize(width=400, height=600)
         
+        self.defaultFontSize = 50
+        self.errorFontSize = 24
+        self.currentFontSize = self.defaultFontSize
+        
         for i in range(4):
             self.columnconfigure(i, weight=1)
         for i in range(6):
@@ -22,9 +26,94 @@ class Window(Tk):
     def createScreen(self):
         self.screenValue = StringVar()
         self.screenValue.set("")
-        self.screen = Entry(self, textvariable=self.screenValue,
-                            font="lucida 50 bold", justify=RIGHT, state=DISABLED)
+        
+        self.screenFont = font.Font(family="lucida", size=self.defaultFontSize, weight="bold")
+        
+        self.screen = Label(self, textvariable=self.screenValue,
+                            font=self.screenFont, justify=RIGHT, anchor="e",
+                            bg="white", fg="black", padx=10, pady=10)
         self.screen.grid(row=0, column=0, columnspan=4, padx=10, pady=10, sticky="nsew")
+        
+        self.screen.bind("<Configure>", self.onScreenResize)
+
+    def onScreenResize(self, event):
+        self.adjustFontSize()
+
+    def adjustFontSize(self):
+        try:
+            screen_width = self.screen.winfo_width()
+            if screen_width < 100:
+                return
+            
+            current_text = self.screenValue.get()
+            if not current_text:
+                if self.currentFontSize != self.defaultFontSize:
+                    self.currentFontSize = self.defaultFontSize
+                    self.screenFont.configure(size=self.currentFontSize)
+                    self.screen.configure(wraplength=0, justify=RIGHT)
+                return
+            
+            text_length = len(current_text)
+            is_error = "错误" in current_text or "除数" in current_text or "格式" in current_text or "无效" in current_text
+            
+            if is_error:
+                max_font_size = self.errorFontSize
+                ideal_width = screen_width - 40
+                
+                test_font = font.Font(family="lucida", size=max_font_size, weight="bold")
+                text_width = test_font.measure(current_text)
+                
+                if text_width > ideal_width and len(current_text) > 10:
+                    wraplength = ideal_width
+                    lines = self.countLines(current_text, test_font, wraplength)
+                    
+                    if lines > 2:
+                        for size in range(max_font_size, 12, -2):
+                            test_font.configure(size=size)
+                            lines = self.countLines(current_text, test_font, wraplength)
+                            if lines <= 3:
+                                max_font_size = size
+                                break
+                    
+                    self.currentFontSize = max_font_size
+                    self.screenFont.configure(size=self.currentFontSize)
+                    self.screen.configure(wraplength=wraplength, justify=LEFT)
+                else:
+                    self.currentFontSize = max_font_size
+                    self.screenFont.configure(size=self.currentFontSize)
+                    self.screen.configure(wraplength=0, justify=CENTER)
+            else:
+                if text_length <= 8:
+                    target_size = self.defaultFontSize
+                elif text_length <= 12:
+                    target_size = 40
+                elif text_length <= 16:
+                    target_size = 32
+                elif text_length <= 20:
+                    target_size = 26
+                else:
+                    target_size = 20
+                
+                if self.currentFontSize != target_size:
+                    self.currentFontSize = target_size
+                    self.screenFont.configure(size=self.currentFontSize)
+                    self.screen.configure(wraplength=0, justify=RIGHT)
+        except:
+            pass
+
+    def countLines(self, text, test_font, wraplength):
+        lines = 1
+        current_line_width = 0
+        
+        for char in text:
+            char_width = test_font.measure(char)
+            if current_line_width + char_width > wraplength:
+                lines += 1
+                current_line_width = char_width
+            else:
+                current_line_width += char_width
+        
+        return lines
 
     def createFrame(self):
         f = Frame(self, background=self.bgColor)
@@ -32,6 +121,7 @@ class Window(Tk):
 
     def showError(self, title, message):
         self.screenValue.set(message)
+        self.after(100, self.adjustFontSize)
         self.screen.update()
 
     def calculate(self, event):
@@ -43,10 +133,12 @@ class Window(Tk):
         
         if exp == 'C':
             self.screenValue.set("")
+            self.after(100, self.adjustFontSize)
         elif exp == '=':
             self.evaluateExpression()
         else:
             self.screenValue.set(self.screenValue.get() + exp)
+            self.after(100, self.adjustFontSize)
         self.screen.update()
 
     def evaluateExpression(self):
@@ -59,14 +151,15 @@ class Window(Tk):
             
             result = self.safeEval(expression)
             self.screenValue.set(result)
+            self.after(100, self.adjustFontSize)
         except ZeroDivisionError:
-            self.showError("错误", "除数不能为零！")
+            self.showError("错误", "错误：除数不能为零！")
         except SyntaxError:
-            self.showError("错误", "表达式格式错误！")
+            self.showError("错误", "错误：表达式格式错误！请检查输入。")
         except NameError:
-            self.showError("错误", "表达式包含无效字符！")
+            self.showError("错误", "错误：表达式包含无效字符！")
         except Exception as e:
-            self.showError("错误", f"计算出错：{str(e)}")
+            self.showError("错误", f"错误：计算出错 - {str(e)}")
 
     def safeEval(self, expression):
         expression = expression.replace(' ', '')
@@ -131,24 +224,32 @@ class Window(Tk):
         
         if key in ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']:
             self.screenValue.set(self.screenValue.get() + key)
+            self.after(100, self.adjustFontSize)
         elif key in ['plus', 'KP_Add']:
             self.screenValue.set(self.screenValue.get() + '+')
+            self.after(100, self.adjustFontSize)
         elif key in ['minus', 'KP_Subtract']:
             self.screenValue.set(self.screenValue.get() + '-')
+            self.after(100, self.adjustFontSize)
         elif key in ['asterisk', 'KP_Multiply']:
             self.screenValue.set(self.screenValue.get() + '*')
+            self.after(100, self.adjustFontSize)
         elif key in ['slash', 'KP_Divide']:
             self.screenValue.set(self.screenValue.get() + '/')
+            self.after(100, self.adjustFontSize)
         elif key == 'period':
             self.screenValue.set(self.screenValue.get() + '.')
+            self.after(100, self.adjustFontSize)
         elif key in ['Return', 'KP_Enter']:
             self.evaluateExpression()
         elif key == 'Escape':
             self.screenValue.set("")
+            self.after(100, self.adjustFontSize)
         elif key == 'BackSpace':
             current = self.screenValue.get()
             if current:
                 self.screenValue.set(current[:-1])
+                self.after(100, self.adjustFontSize)
         self.screen.update()
 
     def createButton(self, frame, buttonValue, row, col):
@@ -160,6 +261,9 @@ class Window(Tk):
 
 
 if __name__ == '__main__':
+    from tkinter import font as tkfont
+    font = tkfont
+    
     calculator = Window("475x710", "Calculator by Ritwick", "black")
     
     for i in range(4):
